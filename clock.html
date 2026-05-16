@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dragon 9 Temporal Interface</title>
+    <style>
+        :root {
+            --bg-color: #0d0f12;
+            --panel-bg: #161a22;
+            --accent-orange: #ff6b00;
+            --text-main: #e2e8f0;
+            --text-muted: #64748b;
+            --border-color: #2d3748;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: var(--panel-bg);
+            padding: 2.5rem;
+            border-radius: 24px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+            border: 1px solid var(--border-color);
+            max-width: 450px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 1.5rem;
+            width: 100%;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin: 0 0 0.5rem 0;
+            color: var(--text-main);
+        }
+
+        .subtitle {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin: 0;
+        }
+
+        #clock-container {
+            position: relative;
+            width: 320px;
+            height: 320px;
+            margin: 1rem 0;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        .telemetry {
+            width: 100%;
+            margin-top: 1.5rem;
+            border-top: 1px solid var(--border-color);
+            padding-top: 1.5rem;
+        }
+
+        .data-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 0.75rem;
+            font-size: 0.95rem;
+        }
+
+        .data-label {
+            color: var(--text-muted);
+        }
+
+        .data-value {
+            font-variant-numeric: tabular-nums;
+            font-weight: 600;
+        }
+
+        .apex-active {
+            color: var(--accent-orange);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.6; }
+            50% { opacity: 1; }
+            100% { opacity: 0.6; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>Dragon 9</h1>
+        <p class="subtitle">Fluid Motion of the Future</p>
+    </header>
+
+    <div id="clock-container">
+        <canvas id="dragonClock" width="320" height="320"></canvas>
+    </div>
+
+    <div class="telemetry">
+        <div class="data-row">
+            <span class="data-label">Dragon Time:</span>
+            <span id="dragon-time" class="data-value">00:00:00</span>
+        </div>
+        <div class="data-row">
+            <span class="data-label">Active Sovereign Block:</span>
+            <span id="block-info" class="data-value">Block 1</span>
+        </div>
+        <div class="data-row">
+            <span class="data-label">Block Progress:</span>
+            <span id="block-progress" class="data-value">0.0%</span>
+        </div>
+        <div class="data-row">
+            <span class="data-label">Temporal Alignment:</span>
+            <span id="apex-status" class="data-value">Standard Flow</span>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Dragon 9 Core Configuration Mapping
+    const DRAGON_CONFIG = {
+        minutesPerDragonHour: 54,
+        dragonHoursPerDay: 80 / 3, // 26.666...
+        blocksPerDay: 9,
+        minutesPerBlock: 160,      // 160 standard minutes
+        apexDegrees: 9,            // 9-degree wedge at top
+        degreesPerMinute: 0.5,     // 360 degrees / 720 minutes per half-day cycle
+        cycleOffset: 4.5           // 4.5 degree offset to align center of Apex at 12 o'clock
+    };
+
+    const canvas = document.getElementById('dragonClock');
+    const ctx = canvas.getContext('2d');
+    const radius = canvas.width / 2;
+    ctx.translate(radius, radius); // Move origin to canvas center
+
+    // Main Engine Loop
+    function updateClock() {
+        const now = new Date();
+        
+        // 1. Calculate base minutes from standard midnight
+        const standardMinutes = (now.getHours() * 60) + now.getMinutes() + (now.getSeconds() / 60);
+        
+        // 2. Map standard minutes to native Dragon metrics
+        const totalDragonHours = standardMinutes / DRAGON_CONFIG.minutesPerDragonHour;
+        const currentBlock = Math.floor(standardMinutes / DRAGON_CONFIG.minutesPerBlock) + 1;
+        const blockMinutesElapsed = standardMinutes % DRAGON_CONFIG.minutesPerBlock;
+        const blockPercent = (blockMinutesElapsed / DRAGON_CONFIG.minutesPerBlock) * 100;
+
+        // 3. Resolve Half-Day Dial Cycle (720 minutes per full 360 rotation)
+        const cycleMinutes = standardMinutes % 720;
+        
+        // 4. Determine Apex State (Last 18 minutes of each 720-minute half-day cycle)
+        const isApex = cycleMinutes >= 702;
+
+        // 5. Render Core Graphic Assets
+        drawClockFace(cycleMinutes, isApex);
+        
+        // 6. Push Data to UI Strings
+        updateUIElements(totalDragonHours, currentBlock, blockPercent, isApex, now);
+
+        requestAnimationFrame(updateClock);
+    }
+
+    function drawClockFace(cycleMinutes, isApex) {
+        ctx.clearRect(-radius, -radius, canvas.width, canvas.height);
+
+        // Background Outer Ring Rim
+        ctx.beginPath();
+        ctx.arc(0, 0, radius - 10, 0, 2 * Math.PI);
+        ctx.strokeStyle = '#2d3748';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Render Symmetrical 9-Degree Orange Apex Wedge at top
+        // Offset anchors center perfectly on the 12 o'clock vertical axis
+        const apexStartRad = (-90 - DRAGON_CONFIG.cycleOffset) * Math.PI / 180;
+        const apexEndRad = (-90 + DRAGON_CONFIG.cycleOffset) * Math.PI / 180;
+        
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, radius - 15, apexStartRad, apexEndRad);
+        ctx.closePath();
+        ctx.fillStyle = isApex ? 'rgba(255, 107, 0, 0.3)' : 'rgba(255, 107, 0, 0.1)';
+        ctx.fill();
+        ctx.strokeStyle = '#ff6b00';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Render 13 Hour Markers Spaced at 27-Degree Intervals
+        for (let i = 0; i < 13; i++) {
+            // Compute base layout angle matching internal coordinate adjustments
+            const angleDeg = (i * 27) - 90; 
+            const angleRad = angleDeg * Math.PI / 180;
+            
+            const startDist = radius - 25;
+            const endDist = radius - 15;
+
+            ctx.beginPath();
+            ctx.moveTo(startDist * Math.cos(angleRad), startDist * Math.sin(angleRad));
+            ctx.lineTo(endDist * Math.cos(angleRad), endDist * Math.sin(angleRad));
+            
+            if (i === 0 || i === 12) {
+                ctx.strokeStyle = '#ff6b00'; // Target alignment hubs
+                ctx.lineWidth = 3;
+            } else {
+                ctx.strokeStyle = '#4a5568';
+                ctx.lineWidth = 2;
+            }
+            ctx.stroke();
+        }
+
+        // Draw Center Hub Anchor Pin
+        ctx.beginPath();
+        ctx.arc(0, 0, 6, 0, 2 * Math.PI);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fill();
+
+        // Compute Hand Tracking Angle: Step * Minutes + Initial Center Alignment Offset
+        const handAngleDeg = (cycleMinutes * DRAGON_CONFIG.degreesPerMinute) - 90 + DRAGON_CONFIG.cycleOffset;
+        const handAngleRad = handAngleDeg * Math.PI / 180;
+        const handLength = radius - 35;
+
+        // Render Sweep Vector Hand
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(handLength * Math.cos(handAngleRad), handLength * Math.sin(handAngleRad));
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+    }
+
+    function updateUIElements(totalHours, blockNum, progress, apexActive, rawDate) {
+        // Format native Dragon Time output structure
+        const hoursInt = Math.floor(totalHours);
+        const remainderMinutes = (totalHours - hoursInt) * DRAGON_CONFIG.minutesPerDragonHour;
+        const minsInt = Math.floor(remainderMinutes);
+        const secsInt = Math.floor((remainderMinutes - minsInt) * 60);
+
+        const pad = (num) => String(num).padStart(2, '0');
+        
+        document.getElementById('dragon-time').textContent = 
+            `${pad(hoursInt)}:${pad(minsInt)}:${pad(secsInt)}`;
+        
+        document.getElementById('block-info').textContent = `Block ${blockNum}`;
+        document.getElementById('block-progress').textContent = `${progress.toFixed(1)}%`;
+
+        const apexElement = document.getElementById('apex-status');
+        if (apexActive) {
+            apexElement.textContent = "Divine Apex Window Active";
+            apexElement.className = "data-value apex-active";
+        } else {
+            apexElement.textContent = "Standard Symmetric Flow";
+            apexElement.className = "data-value";
+        }
+    }
+
+    // Initialize execution pool
+    updateClock();
+</script>
+
+</body>
+</html>
